@@ -2,7 +2,7 @@
 #include "sbi.h"
 #include "strings.h"
 #include "shell.h"
-#include "o5.h"
+#include "O5.h"
 
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
