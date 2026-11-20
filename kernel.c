@@ -3,9 +3,22 @@
 #include "strings.h"
 #include "shell.h"
 #include "O5.h"
+#include "processes.h"
 
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
+
+pcb_t process_list[5];
+
+// defined in kernel.ld
+extern u8 _prog_a_start[], _prog_a_end[];
+extern u8 _prog_b_start[], _prog_b_end[];
+
+void proga_main();
+void progb_main();
+
+program_t prog_a = { _prog_a_start, _prog_a_end, (u32) proga_main };
+program_t prog_b = { _prog_b_start, _prog_b_end, (u32) progb_main };
 
 void interrupts_enable();
 void interrupts_timer_enable();
@@ -45,6 +58,25 @@ void kernel_init_msg() {
     kernel_msg("\n");
 }
 
+void kernel_init_processes() {
+    for (int i = 0; i < 5; i++) {
+        program_t* p;
+        if (i < 3) {
+            p = &prog_a;
+        }
+        else {
+            p = &prog_b;
+        }
+        process_list[i] = proc_create_and_ready(p, SLOT_BASE + (i * SLOT_SIZE));
+    }
+}
+
+void kernel_start_processes() {
+    // for now just start proc 0
+    pcb_t* p = &process_list[0];
+    p->state = EXE;
+}
+
 
 void kernel_init_interrupts() {
 
@@ -72,6 +104,7 @@ void user_init_frame() {
 void kernel_init() {
 
     kernel_init_msg();
+    kernel_init_processes();
     kernel_init_interrupts();
 
     user_init((void *) user_init_frame);

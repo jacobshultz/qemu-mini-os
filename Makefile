@@ -4,8 +4,8 @@ LD := riscv64-unknown-elf-ld
 QEMU := qemu-system-riscv32
 
 FILES_H := kernel.h O5.h sbi.h strings.h io.h
-FILES_C := kernel.c O5.c sbi.c strings.c io.c shell.c
-FILES_O := boot.o kernel.o O5.o sbi.o strings.o io.o shell.o
+FILES_C := kernel.c O5.c sbi.c strings.c io.c shell.c a.c b.c processes.c
+FILES_O := boot.o kernel.o O5.o sbi.o strings.o io.o shell.o a.o b.o processes.o
 X := O5
 
 C_STD := c99
@@ -23,6 +23,9 @@ compile: $(FILES_H) $(FILES_C)
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o strings.o strings.c
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o io.o io.c
 	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o shell.o shell.c
+	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o a.o a.c
+	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o b.o b.c
+	$(CC) -std=$(C_STD) -march=$(ARCH) -mabi=$(ABI) -c -o processes.o processes.c
 
 assemble: boot.s
 	$(AS) -march=$(ARCH) -mabi=ilp32 -o boot.o boot.s
