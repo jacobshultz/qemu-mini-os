@@ -9,6 +9,7 @@ usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
 
 pcb_t process_list[5];
+u32 crnt_pid;
 
 // defined in kernel.ld
 extern u8 _prog_a_start[], _prog_a_end[];
@@ -24,13 +25,28 @@ void interrupts_enable();
 void interrupts_timer_enable();
 u64 timer_get();
 
-void user_init(void *func);
+void user_init(u32 pc, u32 sp, u32 ra);
 void program_frame();
 
 
 void kernel_msg(char *str_nt) {
     isize len = chars_len(str_nt);
     sbi_debug_console_write(len, (u32) str_nt, 0);
+}
+
+void kernel_msg_hex(char *label, u32 value) {
+    char buf[16];
+    u32_to_chars_fmt(value, buf, sizeof buf, FMT_SHOW_HEX);
+    kernel_msg(label);
+    kernel_msg(buf);
+}
+
+void kernel_fault(u32 scause, u32 sepc, u32 stval) {
+    kernel_msg_hex("\n[kernel:fault] scause=", scause);
+    kernel_msg_hex(" sepc=", sepc);
+    kernel_msg_hex(" stval=", stval);
+    kernel_msg("\n");
+    sbi_system_reset(SBI_SRST_TYPE_SHUTDOWN, SBI_SRST_REASON_NONE);
 }
 
 void kernel_msg_bstr(BStr *bstr) {
@@ -72,11 +88,16 @@ void kernel_init_processes() {
 }
 
 void kernel_start_processes() {
-    // for now just start proc 0
     pcb_t* p = &process_list[0];
     p->state = EXE;
+    crnt_pid = 0;
+    kernel_msg("Starting processes now\n");
+    user_init(p->ctx.pc, p->ctx.regs[2], p->ctx.regs[1]);
 }
 
+void context_switch() {
+    crnt_pid= crnt_pid < 5 ? ++crnt_pid : 0;
+}
 
 void kernel_init_interrupts() {
 
@@ -106,8 +127,7 @@ void kernel_init() {
     kernel_init_msg();
     kernel_init_processes();
     kernel_init_interrupts();
-
-    user_init((void *) user_init_frame);
+    kernel_start_processes();
 
     // no-return
 }
@@ -126,6 +146,11 @@ void kernel_timeout() {
     interrupts_timer_enable();
 }
 
+
+o5ret_t kernel_scall_pexit() {
+    process_list[crnt_pid].state = EXIT;
+    context_switch();
+}
 
 o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     // kernel_msg("[kernel_scall_read]\n");

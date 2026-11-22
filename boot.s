@@ -77,8 +77,11 @@ handle_exception:
 	csrr t1, scause		# get scause CSR
 	beq t0, t1, handle_exception_umode_ecall
 
-	# dont' handle other types of exceptions
-	j handle_exception_done
+	# not handeled forwarded to kernel message
+    csrr a0, scause
+	csrr a1, sepc 
+	csrr a2, stval
+	call kernel_fault   # doesn't ret
 
     handle_exception_umode_ecall:
 
@@ -316,16 +319,13 @@ timer_get:
 
 #
 	.global user_init
-user_init:
-	li sp, 0x81000000	# set user stack at 16MB from base
-				        # expect address in a0
-	li t0, 0x00000100	# sstatus.SPP is bit 8 
-	csrc sstatus, t0 	# sstatus.SPP = 0 (next mode: U-mode)
-	
-	# la contains function pointer
-    csrw sepc, a0	    # set Supervisor Exception Program Counter
-    sret			    # never return
-
+user_init:              # a0 = pc, a1 = sp, a2 = ra
+	mv sp, a1
+	mv ra, a2
+	li t0, 0x00000100   # sstatus.SPP is bit 8
+	csrc sstatus, t0    # SPP = 0: sret goes to U-mode
+	csrw sepc, a0
+	sret                # dosent ret
 
 	.global o5_ecall
 o5_ecall:

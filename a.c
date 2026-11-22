@@ -16,7 +16,6 @@ void proga_main() {
             }
         }
         if (is_prime) {
-            write_chars("program a found another prime");
             prime_count++;
         }
     }

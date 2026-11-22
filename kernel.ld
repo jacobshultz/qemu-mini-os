@@ -9,6 +9,7 @@ SECTIONS
     _prog_a_start = .;
     a.o(.text .rodata)
     _prog_a_end = .;
+    . = 0x100000;
     _prog_b_start = .;
     b.o(.text .rodata)
     _prog_b_end = .;
