@@ -127,6 +127,11 @@ handle_exception:
         bne t0, a7, 1f
         call kernel_scall_fini
         j handle_exception_scall_done
+    1:  # SCALL_EXIT [0x02]
+        li t0, 0x02
+        bne t0, a7, 1f
+        call kernel_scall_pexit
+        j handle_exception_scall_done
     1:  # SCALL_READ [0x1A]
         li t0, 0x1A
         bne t0, a7, 1f
@@ -182,17 +187,61 @@ handle_exception:
 	# return from s-mode interrupt
 	sret
 
+	.global context_switch
+context_switch:             # a0 = &ctx: regs[i] = x_i at 4*i, pc at 128. never returns
+	lw t0, 128(a0)
+	csrw sepc, t0           # sret jumps to ctx.pc
+	li t0, 0x00000100       # sstatus.SPP is bit 8
+	csrc sstatus, t0        # SPP = 0: sret goes to U-mode
+	li t0, 0x80400000
+	csrw sscratch, t0       # empty ISR stack for the next trap
+
+	# load all 31 registers; a0 (x10) last because it holds the pointer
+    lw  x1,   4(a0)  #  ra, return address
+    lw  x2,   8(a0)  #  sp, stack pointer
+    lw  x3,  12(a0)  #  gp, global pointer
+    lw  x4,  16(a0)  #  tp, thread pointer
+    lw  x5,  20(a0)  #  t0, temp 0
+    lw  x6,  24(a0)  #  t1, temp 1
+    lw  x7,  28(a0)  #  t2, temp 2
+    lw  x8,  32(a0)  #  s0, saved  0 / frame pointer
+    lw  x9,  36(a0)  #  s1, saved  1
+    lw x11,  44(a0)  #  a1, arg 1 / return 1
+    lw x12,  48(a0)  #  a2, arg 2
+    lw x13,  52(a0)  #  a3, arg 3
+    lw x14,  56(a0)  #  a4, arg 4
+    lw x15,  60(a0)  #  a5, arg 5
+    lw x16,  64(a0)  #  a6, arg 6
+    lw x17,  68(a0)  #  a7, arg 7
+    lw x18,  72(a0)  #  s2, saved  2
+    lw x19,  76(a0)  #  s3, saved  3
+    lw x20,  80(a0)  #  s4, saved  4
+    lw x21,  84(a0)  #  s5, saved  5
+    lw x22,  88(a0)  #  s6, saved  6
+    lw x23,  92(a0)  #  s7, saved  7
+    lw x24,  96(a0)  #  s8, saved  8
+    lw x25, 100(a0)  #  s9, saved  9
+    lw x26, 104(a0)  # s10, saved 10
+    lw x27, 108(a0)  # s11, saved 11
+    lw x28, 112(a0)  #  t3, temp 3
+    lw x29, 116(a0)  #  t4, temp 4
+    lw x30, 120(a0)  #  t5, temp 5
+    lw x31, 124(a0)  #  t6, temp 6
+    lw x10,  40(a0)  #  a0, arg 0 / return 0 (last)
+
+	sret
 
 handle_timer_interrupt:
 
-    # atomic swap sp and supervisor scratch
-	csrrw sp, sscratch, sp
+	# atomic swap sp and supervisor scratch
+	csrrw sp, sscratch, sp	# sp = ISR stack, sscratch = process sp
 
-	# move stack pointer
-	addi sp, sp, -128
-	# store all 31 4-byte registers (124 bytes)
+	# frame = context_t (132 bytes), rounded up to 144 for 16-byte alignment
+	addi sp, sp, -144
+
+	# store all 31 registers: x_i at 4*i
     sw  x1,   4(sp)  #  ra, return address
-    #  ------------     sp, stack pointer
+    #  ------------     sp, stored below from sscratch
     sw  x3,  12(sp)  #  gp, global pointer
     sw  x4,  16(sp)  #  tp, thread pointer
     sw  x5,  20(sp)  #  t0, temp 0
@@ -223,65 +272,19 @@ handle_timer_interrupt:
     sw x30, 120(sp)  #  t5, temp 5
     sw x31, 124(sp)  #  t6, temp 6
 
+	csrr t0, sscratch
+	sw   t0,   8(sp)	# process sp -> c->regs[2]
+	csrr t0, sepc
+	sw   t0, 128(sp)	# process pc -> c->pc (no +4: that instruction hasn't run yet)
+
 	# clear pending interrupt
 	li a0, 0b100000
 	csrc sip, a0	# clear bit 5 (STIP) in supervisor interrupts pending (SIP)
 	csrc sie, a0	# clear bit 5 (STIE) in supervisor interrupts enabled (SIE)
-	
-	# SBI set time_out to far future
-	# li a7, 0x54494D45       # SBI EID 'TIME'
-    # li a6, 0                # SBI FID 0 (sbi_set_timer)
-    # li a0, 0x7FFFFFFF
-	# li a1, 0x7FFFFFFF
-	# ecall
 
-	call kernel_timeout
-	
-    # DO NOT INCREASE SEPC
-    csrr t0, sepc    # get SEPC
-    addi t0, t0, 4   # increase SEPC by 4
-    csrw sepc, t0    # set modified SEPC
-
-	# load all 31 4-byte registers (124 bytes)
-    lw  x1,   4(sp)  #  ra, return address
-    #  ------------     sp, stack pointer
-    lw  x3,  12(sp)  #  gp, global pointer
-    lw  x4,  16(sp)  #  tp, thread pointer
-    lw  x5,  20(sp)  #  t0, temp 0
-    lw  x6,  24(sp)  #  t1, temp 1
-    lw  x7,  28(sp)  #  t2, temp 2
-    lw  x8,  32(sp)  #  s0, saved  0 / frame pointer
-    lw  x9,  36(sp)  #  s1, saved  1
-    lw x10,  40(sp)  #  a0, arg 0 / return 0
-    lw x11,  44(sp)  #  a1, arg 1 / return 1
-    lw x12,  48(sp)  #  a2, arg 2
-    lw x13,  52(sp)  #  a3, arg 3
-    lw x14,  56(sp)  #  a4, arg 4
-    lw x15,  60(sp)  #  a5, arg 5
-    lw x16,  64(sp)  #  a6, arg 6
-    lw x17,  68(sp)  #  a7, arg 7
-    lw x18,  72(sp)  #  s2, saved  2
-    lw x19,  76(sp)  #  s3, saved  3
-    lw x20,  80(sp)  #  s4, saved  4
-    lw x21,  84(sp)  #  s5, saved  5
-    lw x22,  88(sp)  #  s6, saved  6
-    lw x23,  92(sp)  #  s7, saved  7
-    lw x24,  96(sp)  #  s8, saved  8
-    lw x25, 100(sp)  #  s9, saved  9
-    lw x26, 104(sp)  # s10, saved 10
-    lw x27, 108(sp)  # s11, saved 11
-    lw x28, 112(sp)  #  t3, temp 3
-    lw x29, 116(sp)  #  t4, temp 4
-    lw x30, 120(sp)  #  t5, temp 5
-    lw x31, 124(sp)  #  t6, temp 6
-    # move stack pointer
-	addi sp, sp, +128
-
-	# atomic swap sp and supervisor scratch
-	csrrw sp, sscratch, sp
-
-	# return from s-mode interrupt
-	sret
+	mv a0, sp		# kernel_handle_interrupt(context_t *c)
+	call kernel_handle_interrupt
+1:	j 1b    # hang if bug
 
 
 	.global interrupts_timer_enable

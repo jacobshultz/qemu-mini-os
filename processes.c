@@ -38,5 +38,6 @@ void copy_bytes(u8 *dst, u8 *src, u32 n) {
 }
 
 void proc_exit() {
-    // do nothing
+    o5_exit();
+    while(1);
 }

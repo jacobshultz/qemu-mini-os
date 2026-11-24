@@ -5,11 +5,13 @@
 #include "O5.h"
 #include "processes.h"
 
+#define NUM_PROCS 2
+
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
 
-pcb_t process_list[5];
-u32 crnt_pid;
+pcb_t process_list[NUM_PROCS];
+usize crnt_pid;
 
 // defined in kernel.ld
 extern u8 _prog_a_start[], _prog_a_end[];
@@ -25,8 +27,13 @@ void interrupts_enable();
 void interrupts_timer_enable();
 u64 timer_get();
 
+void kernel_timeout();
+void kernel_scall_fini();
+
 void user_init(u32 pc, u32 sp, u32 ra);
 void program_frame();
+
+void context_switch(context_t* new);
 
 
 void kernel_msg(char *str_nt) {
@@ -75,9 +82,9 @@ void kernel_init_msg() {
 }
 
 void kernel_init_processes() {
-    for (int i = 0; i < 5; i++) {
+    for (int i = 0; i < NUM_PROCS; i++) {
         program_t* p;
-        if (i < 3) {
+        if (i < (NUM_PROCS / 2)) {
             p = &prog_a;
         }
         else {
@@ -92,24 +99,15 @@ void kernel_start_processes() {
     p->state = EXE;
     crnt_pid = 0;
     kernel_msg("Starting processes now\n");
-    user_init(p->ctx.pc, p->ctx.regs[2], p->ctx.regs[1]);
-}
+    user_init(p->ctx.pc, p->ctx.regs[2], p->ctx.regs[1]);   // run in U mode
 
-void context_switch() {
-    crnt_pid= crnt_pid < 5 ? ++crnt_pid : 0;
+    // shouldn't return (?)
 }
 
 void kernel_init_interrupts() {
-
     kernel_msg("enable interrupts\n");
     interrupts_enable();
-
-    u64 dt = 0x00100000; // about a second
-    u64 t0 = timer_get();
-    u64 t1 = t0 + 3*dt;
-
-    sbi_set_timer(t1);
-    // interrupts_timer_enable();
+    kernel_timeout();
 }
 
 
@@ -123,7 +121,6 @@ void user_init_frame() {
 
 
 void kernel_init() {
-
     kernel_init_msg();
     kernel_init_processes();
     kernel_init_interrupts();
@@ -134,23 +131,55 @@ void kernel_init() {
 
 u64 kernel_timeout_n = 0;
 
+void set_next_pid() {   // sets crnt_pid kernel variable with the next available process OR -1 if no available processes.
+    usize tries = 0;
+    while(1) {
+        if (tries > NUM_PROCS) {    // no available processes
+            crnt_pid = -1;
+            break;
+        }
+
+        crnt_pid = (crnt_pid + 1) % NUM_PROCS;   // kernel var
+        pcb_t next = process_list[crnt_pid];
+        if (next.state != EXIT && next.state == READY) {    // if proc is available
+            break;
+        }
+        tries++;
+    }
+}
+
 void kernel_timeout() {
     // kernel_msg("\n[kernel:timeout]\n");
     kernel_timeout_n += 1;
 
-    u64 dt = 0x00100000; // about a second
+    u64 dt = 1000000; // 100 ms
     u64 t0 = timer_get();
-    u64 t1 = t0 + 3*dt;
+    u64 t1 = t0 + dt;
 
     sbi_set_timer(t1);
     interrupts_timer_enable();
 }
 
-
-o5ret_t kernel_scall_pexit() {
-    process_list[crnt_pid].state = EXIT;
-    context_switch();
+void kernel_run_next() {        // pick the next process and switch to it
+    set_next_pid();
+    if (crnt_pid == -1) kernel_scall_fini();    // nothing left
+    process_list[crnt_pid].state = EXE;
+    kernel_timeout();
+    context_switch(&process_list[crnt_pid].ctx);
 }
+
+void kernel_handle_interrupt(context_t* c) {    // timer: save current, run next
+    process_list[crnt_pid].ctx = *c;
+    process_list[crnt_pid].state = READY;
+    kernel_run_next();
+}
+
+void kernel_scall_pexit() {     // exit: nothing to save
+    process_list[crnt_pid].state = EXIT;
+    kernel_run_next();
+}
+
+
 
 o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     // kernel_msg("[kernel_scall_read]\n");

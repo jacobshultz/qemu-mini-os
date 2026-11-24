@@ -1,7 +1,7 @@
 #include "io.h"
 
 void proga_main() {
-    write_chars("proga starting");
+    write_chars("proga starting\n");
 
     // Compute primes
     long limit = 10000000;
@@ -18,7 +18,11 @@ void proga_main() {
         if (is_prime) {
             prime_count++;
         }
+
+        if (n == (limit / 4)) {
+            write_chars("progb is working...\n");
+        }
     }
 
-    write_chars("proga completed");
+    write_chars("proga completed\n");
 }

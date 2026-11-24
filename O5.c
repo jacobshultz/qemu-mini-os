@@ -14,6 +14,10 @@ void o5_fini() {
     o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_FINI);
 }
 
+void o5_exit() { 
+    o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_EXIT); 
+}
+
 o5ret_t o5_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     return o5_call((i32) port, (i32) num_bytes, (i32) ptr_bytes, 0, 0, 0, 0, O5_CALL_READ);
 }
