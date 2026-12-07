@@ -1,28 +1,25 @@
 #include "io.h"
+#include "O5.h"
+
+#define ROUNDS 8
+#define SPIN   99999990
 
 void proga_main() {
-    write_chars("proga starting\n");
+    char tick_str[] = "prA id0 Tick\n";
+    char start_str[] = "prA id0 Start\n";
+    char end_str[] = "prA id0 End\n";
 
-    // Compute primes
-    long limit = 10000000;
-    long prime_count = 0;   // some overflow happening. lol
+    u32 pid = o5_pid();
 
-    for (long n = 2; n < limit; n++) {
-        int is_prime = 1;
-        for (long d = 2; d * d <= n; d++) {
-            if (n % d == 0) {
-                is_prime = 0;
-                break;
-            }
-        }
-        if (is_prime) {
-            prime_count++;
-        }
-
-        if (n == (limit / 4)) {
-            write_chars("progb is working...\n");
-        }
+    tick_str[6] = '0' + pid;
+    start_str[6] = '0' +  pid;
+    end_str[6] = '0' + pid;
+    
+    write_chars(start_str);
+    for (int r = 0; r < ROUNDS; r++) {
+        for (volatile int i = 0; i < SPIN; i++) {}
+        write_chars(tick_str);
+        o5_yield();
     }
-
-    write_chars("proga completed\n");
+    write_chars(end_str);
 }

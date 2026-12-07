@@ -5,7 +5,7 @@
 #include "O5.h"
 #include "processes.h"
 
-#define NUM_PROCS 2
+#define NUM_PROCS 5
 
 usize kernel_id_hart = 0;
 usize kernel_ptr_dtb = 0;
@@ -179,6 +179,10 @@ void kernel_scall_pexit() {     // exit: nothing to save
     kernel_run_next();
 }
 
+o5ret_t kernel_scall_pid() {
+    o5ret_t ret = { .status = O5_SUCCESS, .value = crnt_pid };
+    return ret;
+}
 
 
 o5ret_t kernel_scall_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
@@ -209,3 +213,9 @@ void kernel_scall_fini() {
     // no-return
 }
 
+o5ret_t kernel_scall_yield() {
+    sbi_set_timer(0);   // set the timer to fire now
+    interrupts_timer_enable();
+    o5ret_t ret = { .status = O5_SUCCESS, .value = 0 };
+    return ret;
+}

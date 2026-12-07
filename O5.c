@@ -18,6 +18,15 @@ void o5_exit() {
     o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_EXIT); 
 }
 
+void o5_yield() {
+    o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_YIELD);
+}
+
+u32 o5_pid() {
+    o5ret_t ret = o5_call(0, 0, 0, 0, 0, 0, 0, O5_CALL_PID);
+    return ret.value;
+}
+
 o5ret_t o5_read(u32 port, u32 num_bytes, u8 *ptr_bytes) {
     return o5_call((i32) port, (i32) num_bytes, (i32) ptr_bytes, 0, 0, 0, 0, O5_CALL_READ);
 }

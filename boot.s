@@ -132,6 +132,16 @@ handle_exception:
         bne t0, a7, 1f
         call kernel_scall_pexit
         j handle_exception_scall_done
+    1:  # SCALL_PID [0x03]
+        li t0, 0x03
+        bne t0, a7, 1f
+        call kernel_scall_pid
+        j handle_exception_scall_done
+    1:  # SCALL_YIELD [0x04]
+        li t0, 0x04
+        bne t0, a7, 1f
+        call kernel_scall_yield
+        j handle_exception_scall_done
     1:  # SCALL_READ [0x1A]
         li t0, 0x1A
         bne t0, a7, 1f
