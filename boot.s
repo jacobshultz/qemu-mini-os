@@ -198,15 +198,15 @@ handle_exception:
 	sret
 
 	.global context_switch
-context_switch:             # a0 = &ctx: regs[i] = x_i at 4*i, pc at 128. never returns
+context_switch:             # a0 = &ctx: regs[i] = x_i at 4*i, pc at 128.
 	lw t0, 128(a0)
-	csrw sepc, t0           # sret jumps to ctx.pc
-	li t0, 0x00000100       # sstatus.SPP is bit 8
-	csrc sstatus, t0        # SPP = 0: sret goes to U-mode
+	csrw sepc, t0           # sret -> ctx.pc
+	li t0, 0x00000100
+	csrc sstatus, t0
 	li t0, 0x80400000
-	csrw sscratch, t0       # empty ISR stack for the next trap
+	csrw sscratch, t0
 
-	# load all 31 registers; a0 (x10) last because it holds the pointer
+	# load all 31 registers
     lw  x1,   4(a0)  #  ra, return address
     lw  x2,   8(a0)  #  sp, stack pointer
     lw  x3,  12(a0)  #  gp, global pointer
@@ -237,7 +237,7 @@ context_switch:             # a0 = &ctx: regs[i] = x_i at 4*i, pc at 128. never 
     lw x29, 116(a0)  #  t4, temp 4
     lw x30, 120(a0)  #  t5, temp 5
     lw x31, 124(a0)  #  t6, temp 6
-    lw x10,  40(a0)  #  a0, arg 0 / return 0 (last)
+    lw x10,  40(a0)  #  a0, arg 0 / return 0
 
 	sret
 
